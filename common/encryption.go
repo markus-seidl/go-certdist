@@ -11,6 +11,47 @@ import (
 	"filippo.io/age"
 )
 
+func ParseRecipient(recipient string) (age.Recipient, error) {
+	hrec, herr := age.ParseHybridRecipient(recipient)
+	if herr == nil {
+		return hrec, herr
+	}
+
+	xrec, xerr := age.ParseX25519Recipient(recipient)
+	if xerr == nil {
+		return xrec, xerr
+	}
+	return nil, fmt.Errorf("%s is not a hybrid recipient: %s / %s", recipient, herr, xerr)
+}
+
+func ParseIdentity(identity string) (age.Identity, error) {
+	hid, herr := age.ParseHybridIdentity(identity)
+	if herr == nil {
+		return hid, nil
+	}
+
+	xid, xerr := age.ParseX25519Identity(identity)
+	if xerr == nil {
+		return xid, nil
+	}
+
+	return nil, fmt.Errorf("%s is not a hybrid identity: %s / %s", identity, herr, xerr)
+}
+
+func ConvertIdentityToRecipient(identity string) (string, error) {
+	hid, herr := age.ParseHybridIdentity(identity)
+	if herr == nil {
+		return hid.Recipient().String(), nil
+	}
+
+	xid, xerr := age.ParseX25519Identity(identity)
+	if xerr == nil {
+		return xid.Recipient().String(), nil
+	}
+
+	return "", fmt.Errorf("%s is not a hybrid identity: %s / %s", identity, herr, xerr)
+}
+
 // EncryptAndZipCertificates takes a list of certificate info, zips the corresponding files,
 // and encrypts the zip archive using the provided age public key.
 func EncryptAndZipCertificates(certificates []*CertificateInfo, publicKey string) ([]byte, error) {
@@ -41,7 +82,7 @@ func EncryptAndZipCertificates(certificates []*CertificateInfo, publicKey string
 	}
 
 	// 3. Encrypt the zip buffer with the age public key.
-	recipient, err := age.ParseX25519Recipient(publicKey)
+	recipient, err := ParseRecipient(publicKey)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse age public key: %w", err)
 	}
@@ -53,11 +94,16 @@ func EncryptAndZipCertificates(certificates []*CertificateInfo, publicKey string
 	}
 
 	if _, err := io.Copy(w, zipBuf); err != nil {
+		err := w.Close()
+		if err != nil {
+			return nil, err
+		}
 		return nil, fmt.Errorf("failed to write to encryption writer: %w", err)
 	}
 
-	if err := w.Close(); err != nil {
-		return nil, fmt.Errorf("failed to close encryption writer: %w", err)
+	err = w.Close()
+	if err != nil {
+		return nil, err
 	}
 
 	return encryptedBuf.Bytes(), nil
@@ -65,7 +111,7 @@ func EncryptAndZipCertificates(certificates []*CertificateInfo, publicKey string
 
 // GenerateAndPrintKeyPair creates a new X25519 key pair and prints the private and public keys.
 func GenerateAndPrintKeyPair() error {
-	identity, err := age.GenerateX25519Identity()
+	identity, err := age.GenerateHybridIdentity()
 	if err != nil {
 		return fmt.Errorf("failed to generate identity: %w", err)
 	}

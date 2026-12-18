@@ -5,7 +5,6 @@ import (
 	"go-certdist/common"
 	"strings"
 
-	"filippo.io/age"
 	"github.com/rs/zerolog/log"
 )
 
@@ -50,17 +49,20 @@ func validateAgeKeys(config *common.ClientModeConfig) error {
 		return fmt.Errorf("age_key.private_key is not configured")
 	}
 
-	identity, err := age.ParseX25519Identity(config.AgeKey.PrivateKey)
+	_, err := common.ParseIdentity(config.AgeKey.PrivateKey)
 	if err != nil {
 		return fmt.Errorf("invalid age_key.private_key: %w", err)
 	}
 
 	if config.AgeKey.PublicKey == "" { // auto-create public key if not provided
-		config.AgeKey.PublicKey = identity.Recipient().String()
+		pubkey, err := common.ConvertIdentityToRecipient(config.AgeKey.PrivateKey)
+		if err != nil {
+			return fmt.Errorf("public key couldn't be generated from private key")
+		}
+
+		config.AgeKey.PublicKey = pubkey
 	}
-	if identity.Recipient().String() != config.AgeKey.PublicKey {
-		return fmt.Errorf("Public key does not correspond to the private key")
-	}
+
 	return nil
 }
 

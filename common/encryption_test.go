@@ -38,7 +38,7 @@ func TestEncryptAndZipCertificates(t *testing.T) {
 		assert.NotEmpty(t, encryptedData)
 
 		// Decrypt the data to verify
-		identity, err := age.ParseX25519Identity(privateKey)
+		identity, err := age.ParseHybridIdentity(privateKey)
 		require.NoError(t, err)
 
 		decryptor, err := age.Decrypt(bytes.NewReader(encryptedData), identity)

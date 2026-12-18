@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"go-certdist/common"
 	"os"
-
-	"filippo.io/age"
 )
 
 func validateConfig(config *common.ServerModeConfig) error {
@@ -45,7 +43,7 @@ func validateAgeKeys(config *common.ServerModeConfig) error {
 		return fmt.Errorf("at least one public_age_key must be configured")
 	}
 	for _, key := range config.PublicAgeKeys {
-		if _, err := age.ParseX25519Recipient(key); err != nil {
+		if _, err := common.ParseRecipient(key); err != nil {
 			return fmt.Errorf("invalid public_age_key configured: %s", key)
 		}
 	}
