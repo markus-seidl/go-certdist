@@ -146,7 +146,7 @@ func executeRenewCommands(commands []string) error {
 }
 
 func decryptWithAge(data []byte, privateKey string) ([]byte, error) {
-	identity, err := age.ParseX25519Identity(privateKey)
+	identity, err := common.ParseIdentity(privateKey)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse age private key: %w", err)
 	}
