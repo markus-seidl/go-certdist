@@ -63,6 +63,7 @@ cat server.yml
 cat << EOF > client.yml
 connection:
   server: "http://localhost:$PORT"
+  allow_insecure_http: true
 age_key:
   private_key: "$AGE_PRIVATE_KEY"
 certificate:
