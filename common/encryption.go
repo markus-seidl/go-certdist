@@ -54,59 +54,64 @@ func ConvertIdentityToRecipient(identity string) (string, error) {
 
 // EncryptAndZipCertificates takes a list of certificate info, zips the corresponding files,
 // and encrypts the zip archive using the provided age public key.
+//
+// The zip archive is streamed directly into the age encryption writer, so the
+// plaintext archive is never held in memory as a whole. Both writers are closed
+// on every path, including error paths.
 func EncryptAndZipCertificates(certificates []*CertificateInfo, publicKey string) ([]byte, error) {
-	// 1. Create a buffer to write our zip archive to.
-	zipBuf := new(bytes.Buffer)
-	zipWriter := zip.NewWriter(zipBuf)
-
-	// 2. Add files to the zip archive.
-	for _, certInfo := range certificates {
-		fileData, err := os.ReadFile(certInfo.FilePath)
-		if err != nil {
-			return nil, fmt.Errorf("failed to read file %s: %w", certInfo.FilePath, err)
-		}
-
-		zipFile, err := zipWriter.Create(filepath.Base(certInfo.FilePath))
-		if err != nil {
-			return nil, fmt.Errorf("failed to create zip entry for %s: %w", certInfo.FilePath, err)
-		}
-
-		_, err = zipFile.Write(fileData)
-		if err != nil {
-			return nil, fmt.Errorf("failed to write file content to zip for %s: %w", certInfo.FilePath, err)
-		}
-	}
-
-	if err := zipWriter.Close(); err != nil {
-		return nil, fmt.Errorf("failed to close zip writer: %w", err)
-	}
-
-	// 3. Encrypt the zip buffer with the age public key.
+	// Parse the key first so we fail fast before touching any files.
 	recipient, err := ParseRecipient(publicKey)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse age public key: %w", err)
 	}
 
 	encryptedBuf := new(bytes.Buffer)
-	w, err := age.Encrypt(encryptedBuf, recipient)
+	ageWriter, err := age.Encrypt(encryptedBuf, recipient)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create encryption writer: %w", err)
 	}
+	zipWriter := zip.NewWriter(ageWriter)
 
-	if _, err := io.Copy(w, zipBuf); err != nil {
-		err := w.Close()
-		if err != nil {
+	for _, certInfo := range certificates {
+		if err := addFileToZip(zipWriter, certInfo.FilePath); err != nil {
+			// The output is discarded, so close errors here are secondary to err.
+			_ = zipWriter.Close()
+			_ = ageWriter.Close()
 			return nil, err
 		}
-		return nil, fmt.Errorf("failed to write to encryption writer: %w", err)
 	}
 
-	err = w.Close()
-	if err != nil {
-		return nil, err
+	// Order matters: the zip writer flushes its central directory into the
+	// age writer, which must then be closed to write the final encrypted chunk.
+	if err := zipWriter.Close(); err != nil {
+		_ = ageWriter.Close()
+		return nil, fmt.Errorf("failed to close zip writer: %w", err)
+	}
+	if err := ageWriter.Close(); err != nil {
+		return nil, fmt.Errorf("failed to close encryption writer: %w", err)
 	}
 
 	return encryptedBuf.Bytes(), nil
+}
+
+// addFileToZip copies the file at path into a new entry of zw named after the
+// file's base name.
+func addFileToZip(zw *zip.Writer, path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return fmt.Errorf("failed to open file %s: %w", path, err)
+	}
+	defer f.Close()
+
+	entry, err := zw.Create(filepath.Base(path))
+	if err != nil {
+		return fmt.Errorf("failed to create zip entry for %s: %w", path, err)
+	}
+
+	if _, err := io.Copy(entry, f); err != nil {
+		return fmt.Errorf("failed to write file content to zip for %s: %w", path, err)
+	}
+	return nil
 }
 
 // GenerateAndPrintKeyPair creates a new X25519 key pair and prints the private and public keys.
