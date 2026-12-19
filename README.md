@@ -9,7 +9,7 @@ distributes it to multiple local servers that are using that certificate.
 
 ## Features
 
-- **Secure by Design**: Leverages `age` encryption for strong, modern, and easy-to-use public-key cryptography. This allows even secure transmissions via http, but still a reverse proxy for https is _encouraged_.
+- **Secure by Design**: Leverages `age` encryption for strong, modern, and easy-to-use public-key cryptography. Certificates are encrypted for each client. Clients require an `https://` server URL by default: age keeps the payload secret but does not prove who sent it, so over plain HTTP anyone on the network path could substitute certificates. Put the server behind a reverse proxy for https, or set `connection.allow_insecure_http: true` on the client for trusted networks only.
 - **Efficient Distribution**: Clients only updates the certificate when the client's version is expired or missing.
 - **Simple Configuration**: Uses straightforward YAML files for both server and client configuration.
 - **Automated Renewals**: Automatically execute shell commands on the client after a new certificate is successfully downloaded.
@@ -127,6 +127,7 @@ The client requests certificates from the server for specific domains.
 interval_hours: 24
 connection:
   server: "https://your-server.com"
+  # allow_insecure_http: false  # set to true to permit http:// URLs (trusted networks only)
 age_key:
   # public_key: <optional, auto-generated from private-key>
   private_key: "AGE-SECRET-KEY-1..."

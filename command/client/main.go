@@ -165,10 +165,30 @@ func decryptWithAge(data []byte, privateKey string) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
+// unzip extracts the certificate archive into dest.
+//
+// The archive content is attacker-controlled if the server or the connection is
+// compromised (age encryption does not authenticate the sender), so every entry
+// name is validated before anything is written: only plain file names are
+// accepted, which rules out path traversal and absolute paths. Files are
+// written with 0600 permissions instead of the mode stored in the archive.
 func unzip(data []byte, dest string) error {
 	r, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		return err
+	}
+
+	// Validate all entries first so a malicious archive writes nothing at all.
+	for _, f := range r.File {
+		if f.FileInfo().IsDir() {
+			continue // don't create directories
+		}
+		if !f.Mode().IsRegular() {
+			return fmt.Errorf("zip entry %q is not a regular file", f.Name)
+		}
+		if err := validateZipEntryName(f.Name); err != nil {
+			return err
+		}
 	}
 
 	if err := os.MkdirAll(dest, 0755); err != nil {
@@ -176,43 +196,48 @@ func unzip(data []byte, dest string) error {
 	}
 
 	for _, f := range r.File {
-		fpath := filepath.Join(dest, f.Name)
-
 		if f.FileInfo().IsDir() {
-			continue // don't create empty directories
+			continue
 		}
-
-		if err := os.MkdirAll(filepath.Dir(fpath), os.ModePerm); err != nil {
+		if err := extractZipFile(f, filepath.Join(dest, f.Name)); err != nil {
 			return err
 		}
+	}
+	return nil
+}
 
-		outFile, err := os.OpenFile(fpath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, f.Mode())
-		if err != nil {
-			return err
+// validateZipEntryName accepts only a plain file name without any directory part.
+func validateZipEntryName(name string) error {
+	if name == "" || name == "." || name == ".." ||
+		strings.ContainsAny(name, `/\`) || !filepath.IsLocal(name) {
+		return fmt.Errorf("zip entry %q has an invalid file name", name)
+	}
+	return nil
+}
+
+func extractZipFile(f *zip.File, fpath string) error {
+	rc, err := f.Open()
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err := rc.Close(); err != nil {
+			log.Warn().Err(err).Str("file", fpath).Msg("Failed to close file from zip archive")
 		}
-		defer func(outFile *os.File) {
-			err := outFile.Close()
-			if err != nil {
-				log.Warn().Err(err).Str("file", fpath).Msg("Failed to close file on disk")
-			}
-		}(outFile)
+	}()
 
-		rc, err := f.Open()
-		if err != nil {
-			return err
-		}
-		defer func(rc io.ReadCloser) {
-			err := rc.Close()
-			if err != nil {
-				log.Warn().Err(err).Str("file", fpath).Msg("Failed to close file from zip archive")
-			}
-		}(rc)
+	outFile, err := os.OpenFile(fpath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
+	if err != nil {
+		return err
+	}
 
-		_, err = io.Copy(outFile, rc)
-
-		if err != nil {
-			return err
-		}
+	if _, err := io.Copy(outFile, rc); err != nil {
+		_ = outFile.Close()
+		return err
+	}
+	// Close errors matter for written files: they can mean the data never hit the disk.
+	if err := outFile.Close(); err != nil {
+		return fmt.Errorf("failed to close %s: %w", fpath, err)
 	}
 	return nil
 }

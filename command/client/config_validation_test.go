@@ -53,10 +53,20 @@ func TestValidateConnectionDetails(t *testing.T) {
 		assert.Equal(t, "https://example.com", config.ConnectionDetails.Server)
 	})
 
-	t.Run("http is allowed", func(t *testing.T) {
+	t.Run("http is rejected by default", func(t *testing.T) {
 		config := &common.ClientModeConfig{
 			ConnectionDetails: common.ClientConnectionConfig{
 				Server: "http://example.com",
+			},
+		}
+		assert.Error(t, validateConnectionDetails(config))
+	})
+
+	t.Run("http is allowed with allow_insecure_http", func(t *testing.T) {
+		config := &common.ClientModeConfig{
+			ConnectionDetails: common.ClientConnectionConfig{
+				Server:            "http://example.com",
+				AllowInsecureHTTP: true,
 			},
 		}
 		assert.NoError(t, validateConnectionDetails(config))

@@ -32,7 +32,10 @@ func validateConnectionDetails(config *common.ClientModeConfig) error {
 	}
 
 	if strings.HasPrefix(config.ConnectionDetails.Server, "http://") {
-		log.Warn().Str("server", config.ConnectionDetails.Server).Msg("Using insecure HTTP connection")
+		if !config.ConnectionDetails.AllowInsecureHTTP {
+			return fmt.Errorf("connection.server uses insecure http://; use https:// or set connection.allow_insecure_http: true")
+		}
+		log.Warn().Str("server", config.ConnectionDetails.Server).Msg("Using insecure HTTP connection (allow_insecure_http is set)")
 	} else if !strings.HasPrefix(config.ConnectionDetails.Server, "https://") {
 		config.ConnectionDetails.Server = "https://" + config.ConnectionDetails.Server
 		log.Info().Str("server", config.ConnectionDetails.Server).Msg("Unknown protocol, assuming HTTPs")

@@ -33,6 +33,10 @@ type CertificateConfig struct {
 
 type ClientConnectionConfig struct {
 	Server string `yaml:"server"`
+	// AllowInsecureHTTP permits a plain http:// server URL. age encrypts the payload but
+	// does not authenticate the sender, so over plain HTTP anyone on the network path can
+	// substitute the certificates. Only enable this on trusted networks.
+	AllowInsecureHTTP bool `yaml:"allow_insecure_http,omitempty"`
 }
 
 type AgeKeyConfig struct {

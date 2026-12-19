@@ -65,6 +65,14 @@ func handleCertificateRequest(config common.ServerModeConfig) func(w http.Respon
 			Time("expiration", req.Expiration).
 			Msg("Received certificate request")
 
+		// Authorize before touching certificates, so unauthorized callers learn nothing
+		// about which domains exist or how current they are (404 / 304 responses).
+		if err := validateAgePublicKey(config, req.AgePublicKey); err != nil {
+			logCtx.Warn().Str("age_public_key", req.AgePublicKey).Msg("Public key not whitelisted")
+			http.Error(w, "Public key not authorized", http.StatusForbidden)
+			return
+		}
+
 		// (Re-)Load certificates
 		directoryCertificates := common.LoadCertificates(config.ServerDetails.CertificateDirectory)
 		common.DebugPrintCertificates(directoryCertificates)
@@ -86,12 +94,6 @@ func handleCertificateRequest(config common.ServerModeConfig) func(w http.Respon
 		}
 
 		logCtx.Info().Msg("Sending certificate")
-
-		if err := validateAgePublicKey(config, req.AgePublicKey); err != nil {
-			logCtx.Warn().Str("age_public_key", req.AgePublicKey).Msg("Public key not whitelisted")
-			http.Error(w, "Public key not authorized", http.StatusForbidden)
-			return
-		}
 
 		// Encrypt the certificates
 		encryptedData, err := common.EncryptAndZipCertificates(foundCerts, req.AgePublicKey)
