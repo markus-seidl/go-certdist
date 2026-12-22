@@ -153,6 +153,21 @@ certificate:
 
 The client will check for an existing certificate. If one exists and is not expiring soon, it will send its expiration date to the server. The server will only send a new certificate if the client's version is expired or missing. Otherwise, it returns a `304 Not Modified` and the client exits gracefully.
 
+### Supplying the config via environment variable (Docker / TrueNAS)
+
+Instead of mounting a config file, you can pass the whole config as a base64 encoded YAML document in `CERTDIST_CONFIG_YAML64` and leave out the path argument:
+
+```bash
+export CERTDIST_CONFIG_YAML64="$(base64 -w0 client.yml)"   # macOS: base64 -i client.yml
+./go-certdist client
+```
+
+```bash
+docker run -e CERTDIST_CONFIG_YAML64="$(base64 -w0 server.yml)" -p 8080:8080 <image> /certdist server
+```
+
+Line-wrapped base64 and missing `=` padding are accepted. Setting the variable *and* passing a path is an error, so it's always clear which config is used. The value may contain secrets (e.g. the client's age private key), so treat it like a secret.
+
 ## Development
 
 To run the end-to-end integration test:

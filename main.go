@@ -20,16 +20,10 @@ func main() {
 
 	switch os.Args[1] {
 	case "server":
-		if len(os.Args) < 3 {
-			log.Fatal().Msg("Usage: go-certdist server <config file path>")
-		}
-		config := common.LoadServerConfig(os.Args[2])
+		config := common.LoadServerConfig(configPathArg())
 		server.StartServer(config)
 	case "client":
-		if len(os.Args) < 3 {
-			log.Fatal().Msg("Usage: go-certdist client <config file path>")
-		}
-		config := common.LoadClientConfig(os.Args[2])
+		config := common.LoadClientConfig(configPathArg())
 		client.ExecuteClient(config)
 	case "keygen":
 		if err := common.GenerateAndPrintKeyPair(); err != nil {
@@ -55,6 +49,15 @@ func main() {
 	}
 }
 
+// configPathArg returns the optional config file path argument, or "" to fall back to
+// the CERTDIST_CONFIG_YAML64 environment variable.
+func configPathArg() string {
+	if len(os.Args) < 3 {
+		return ""
+	}
+	return os.Args[2]
+}
+
 func printHelp() {
 	fmt.Println(`go-certdist - A tool for distributing certificates.
 
@@ -64,10 +67,13 @@ Usage:
 
 The commands are:
 
-	server <path>      start the server
-	client <path>      start the client
+	server [path]      start the server
+	client [path]      start the client
 	keygen             generate a new age key pair
 	config <type>      write a dummy config file (server or client)
 	help               print this help message
+
+Instead of a config file path, the config can be supplied as a base64 encoded
+YAML document in the CERTDIST_CONFIG_YAML64 environment variable.
 	`)
 }
