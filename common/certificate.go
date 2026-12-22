@@ -137,27 +137,77 @@ func DebugPrintCertificates(certificates []DirectoryCertificates) {
 	}
 }
 
+// FindCertificate returns all files of the certificate directory that covers
+// the requested domain. A directory with an exact DNS name match is preferred
+// over one that only matches via a wildcard; among equals, the first wins.
+// Only a single directory is returned, so files never get mixed between
+// certificates.
 func FindCertificate(certificateDirectories []DirectoryCertificates, domain string) []*CertificateInfo {
-	var result []*CertificateInfo
-	for _, dir := range certificateDirectories {
-		found := false
-		for _, cert := range dir.Certificates {
-			for _, certDomain := range cert.Domains {
-				// TODO this is a hack
-				if strings.Contains(certDomain, domain) || strings.Contains(certDomain, "*."+domain) {
-					found = true
-					break
-				}
-			}
-			if found {
-				break
-			}
-		}
-		if found {
-			for _, cert := range dir.Certificates {
-				result = append(result, cert)
+	var wildcardMatch *DirectoryCertificates
+	for i := range certificateDirectories {
+		dir := &certificateDirectories[i]
+		switch directoryMatch(dir, domain) {
+		case matchExact:
+			return append([]*CertificateInfo(nil), dir.Certificates...)
+		case matchWildcard:
+			if wildcardMatch == nil {
+				wildcardMatch = dir
 			}
 		}
 	}
-	return result
+	if wildcardMatch != nil {
+		return append([]*CertificateInfo(nil), wildcardMatch.Certificates...)
+	}
+	return nil
+}
+
+type matchKind int
+
+const (
+	matchNone matchKind = iota
+	matchWildcard
+	matchExact
+)
+
+// directoryMatch returns the best match of any certificate in dir for domain.
+func directoryMatch(dir *DirectoryCertificates, domain string) matchKind {
+	best := matchNone
+	for _, cert := range dir.Certificates {
+		for _, certDomain := range cert.Domains {
+			if m := domainMatch(certDomain, domain); m > best {
+				best = m
+				if best == matchExact {
+					return best
+				}
+			}
+		}
+	}
+	return best
+}
+
+// normalizeDomain lowercases a domain name and strips a trailing dot.
+func normalizeDomain(d string) string {
+	return strings.TrimSuffix(strings.ToLower(strings.TrimSpace(d)), ".")
+}
+
+// domainMatch reports whether the requested domain is covered by the
+// certificate's DNS name. A wildcard name (e.g. "*.example.com") covers exactly
+// one additional label ("foo.example.com", but not "example.com" or
+// "a.b.example.com"). Requesting the wildcard name itself is an exact match.
+func domainMatch(certDomain, requested string) matchKind {
+	certDomain = normalizeDomain(certDomain)
+	requested = normalizeDomain(requested)
+	if certDomain == "" || requested == "" {
+		return matchNone
+	}
+	if certDomain == requested {
+		return matchExact
+	}
+	if suffix, ok := strings.CutPrefix(certDomain, "*."); ok {
+		label, rest, found := strings.Cut(requested, ".")
+		if found && label != "" && label != "*" && rest == suffix {
+			return matchWildcard
+		}
+	}
+	return matchNone
 }

@@ -131,3 +131,45 @@ func TestFindCertificate(t *testing.T) {
 		assert.Len(t, found, 0)
 	})
 }
+
+func TestDomainMatches(t *testing.T) {
+	cases := []struct {
+		cert, req string
+		want      bool
+	}{
+		{"koala.haus", "koala.haus", true},
+		{"*.koala.haus", "moonknight.koala.haus", true},
+		{"*.koala.haus", "MoonKnight.Koala.Haus.", true},
+		{"*.koala.haus", "*.koala.haus", true},
+		{"*.koala.haus", "koala.haus", false},
+		{"*.koala.haus", "a.b.koala.haus", false},
+		{"*.fenrir.koala.haus", "koala.haus", false},
+		{"*.fenrir.koala.haus", "x.fenrir.koala.haus", true},
+		{"example.com", "ample.com", false},
+		{"*.koala.haus", "moonknight.koala.haus.evil.com", false},
+	}
+	for _, c := range cases {
+		assert.Equal(t, c.want, domainMatch(c.cert, c.req) != matchNone, "cert=%q req=%q", c.cert, c.req)
+	}
+}
+
+func TestFindCertificateWildcard(t *testing.T) {
+	koala := &CertificateInfo{Domains: []string{"*.koala.haus", "koala.haus"}, FileType: FileTypePublicCertificate}
+	fenrir := &CertificateInfo{Domains: []string{"*.fenrir.koala.haus", "fenrir.koala.haus"}, FileType: FileTypePublicCertificate}
+	dirs := []DirectoryCertificates{
+		{FilePath: "/live/koala-haus", Certificates: []*CertificateInfo{koala}},
+		{FilePath: "/live/fenrir-cluster-koala-haus", Certificates: []*CertificateInfo{fenrir}},
+	}
+
+	found := FindCertificate(dirs, "moonknight.koala.haus")
+	require.Len(t, found, 1)
+	assert.Equal(t, koala, found[0])
+
+	found = FindCertificate(dirs, "koala.haus")
+	require.Len(t, found, 1)
+	assert.Equal(t, koala, found[0])
+
+	found = FindCertificate(dirs, "fenrir.koala.haus")
+	require.Len(t, found, 1)
+	assert.Equal(t, fenrir, found[0])
+}
